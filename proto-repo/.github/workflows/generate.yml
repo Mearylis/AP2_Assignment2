@@ -1,0 +1,48 @@
+name: Generate Protobuf Code
+
+on:
+  push:
+    paths:
+      - 'proto/*.proto'
+    branches:
+      - main
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+
+      - name: Install protoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
+
+      - name: Generate Go code
+        run: |
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          mkdir -p ../gen-repo
+          protoc --go_out=../gen-repo --go_opt=module=github.com/Mearylis/gen-repo \
+                 --go-grpc_out=../gen-repo --go-grpc_opt=module=github.com/Mearylis/gen-repo \
+                 proto/*.proto
+
+      - name: Push to generated repo
+        env:
+          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          cd ../gen-repo
+          git init
+          git remote add origin https://x-access-token:${GITHUB_TOKEN}@github.com/Mearylis/gen-repo.git
+          git fetch origin
+          git checkout main || git checkout -b main
+          git config user.name "GitHub Actions"
+          git config user.email "actions@github.com"
+          git add .
+          git commit -m "Auto-generate protobuf code from proto-repo" || exit 0
+          git push -u origin main

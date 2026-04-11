@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package order;
+
+option go_package = "github.com/Mearylis/gen-repo/order";
+
+import "google/protobuf/timestamp.proto";
+
+service OrderTrackingService {
+  rpc SubscribeToOrderUpdates(OrderRequest) returns (stream OrderStatusUpdate);
+}
+
+message OrderRequest {
+  string order_id = 1;
+}
+
+message OrderStatusUpdate {
+  string order_id = 1;
+  string status = 2;
+  google.protobuf.Timestamp updated_at = 3;
+  OrderDetails details = 4;
+}
+
+message OrderDetails {
+  string customer_id = 1;
+  string item_name = 2;
+  int64 amount = 3;
+}
