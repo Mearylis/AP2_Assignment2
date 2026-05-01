@@ -9,3 +9,8 @@ type Payment struct {
 	Status        string
 	ProcessedAt   time.Time
 }
+
+type PaymentRepository interface {
+	Save(payment *Payment) error
+	FindByAmountRange(min, max int64) ([]*Payment, error)
+}

@@ -1,35 +1,88 @@
-version: '3.8'
-
 services:
-  payment-service:
-    build:
-      context: .
-      dockerfile: payment-service/Dockerfile
-    ports:
-      - "50051:50051"
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres_db
     environment:
-      - GRPC_SERVER_PORT=50051
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -h localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq_broker
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin123
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   order-service:
     build:
-      context: .
-      dockerfile: order-service/Dockerfile
+      context: ./order-service
+    container_name: order_service
     ports:
-      - "8080:8080"
+      - "50051:50051"
+    environment:
+      - DB_HOST=postgres_db
+      - DB_USER=admin
+      - DB_PASSWORD=password123
+      - DB_NAME=orderdb
+      - DB_PORT=5432
+      - PAYMENT_SERVICE_URL=payment_service:50052
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  payment-service:
+    build:
+      context: ./payment-service
+    container_name: payment_service
+    ports:
       - "50052:50052"
     environment:
-      - REST_SERVER_PORT=8080
-      - GRPC_SERVER_ADDRESS=payment-service
-      - GRPC_SERVER_PORT=50051
+      - DB_HOST=postgres_db
+      - DB_USER=admin
+      - DB_PASSWORD=password123
+      - DB_NAME=paymentdb
+      - DB_PORT=5432
+      - RABBITMQ_URL=amqp://admin:admin123@rabbitmq_broker:5672/
     depends_on:
-      - payment-service
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
-  streaming-client:
+  notification-service:
     build:
-      context: .
-      dockerfile: streaming-client/Dockerfile
+      context: ./notification-service
+    container_name: notification_service
     environment:
-      - GRPC_SERVER_ADDRESS=order-service
-      - GRPC_SERVER_PORT=50052
+      - DB_HOST=postgres_db
+      - DB_USER=admin
+      - DB_PASSWORD=password123
+      - DB_NAME=notifdb
+      - DB_PORT=5432
+      - RABBITMQ_URL=amqp://admin:admin123@rabbitmq_broker:5672/
     depends_on:
-      - order-service
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  pgdata:

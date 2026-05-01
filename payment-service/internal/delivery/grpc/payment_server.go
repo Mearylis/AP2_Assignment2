@@ -32,5 +32,29 @@ func (s *PaymentServer) ProcessPayment(ctx context.Context, req *pb.PaymentReque
 		TransactionId: payment.TransactionID,
 		Status:        payment.Status,
 		ProcessedAt:   timestamppb.New(payment.ProcessedAt),
+		OrderId:       payment.OrderID,
+		Amount:        payment.Amount,
+	}, nil
+}
+
+func (s *PaymentServer) ListPayments(ctx context.Context, req *pb.ListPaymentsRequest) (*pb.ListPaymentsResponse, error) {
+	payments, err := s.paymentUC.ListPayments(ctx, req.MinAmount, req.MaxAmount)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+
+	var pbPayments []*pb.PaymentResponse
+	for _, p := range payments {
+		pbPayments = append(pbPayments, &pb.PaymentResponse{
+			TransactionId: p.TransactionID,
+			Status:        p.Status,
+			ProcessedAt:   timestamppb.New(p.ProcessedAt),
+			OrderId:       p.OrderID,
+			Amount:        p.Amount,
+		})
+	}
+
+	return &pb.ListPaymentsResponse{
+		Payments: pbPayments,
 	}, nil
 }

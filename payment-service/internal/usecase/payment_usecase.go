@@ -9,12 +9,15 @@ import (
 
 type PaymentUseCase interface {
 	ProcessPayment(ctx context.Context, orderID string, amount int64) (*domain.Payment, error)
+	ListPayments(ctx context.Context, min, max int64) ([]*domain.Payment, error)
 }
 
-type paymentUseCase struct{}
+type paymentUseCase struct {
+	repo domain.PaymentRepository
+}
 
-func NewPaymentUseCase() PaymentUseCase {
-	return &paymentUseCase{}
+func NewPaymentUseCase(repo domain.PaymentRepository) PaymentUseCase {
+	return &paymentUseCase{repo: repo}
 }
 
 func (u *paymentUseCase) ProcessPayment(ctx context.Context, orderID string, amount int64) (*domain.Payment, error) {
@@ -29,5 +32,13 @@ func (u *paymentUseCase) ProcessPayment(ctx context.Context, orderID string, amo
 		Status:        "SUCCESS",
 		ProcessedAt:   time.Now(),
 	}
+	_ = u.repo.Save(payment)
 	return payment, nil
+}
+
+func (u *paymentUseCase) ListPayments(ctx context.Context, min, max int64) ([]*domain.Payment, error) {
+	if min != 0 && max != 0 && min > max {
+		return nil, fmt.Errorf("invalid amount range")
+	}
+	return u.repo.FindByAmountRange(min, max)
 }
